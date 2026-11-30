@@ -125,18 +125,22 @@ export const AnalyticsView: React.FC = () => {
     return { date: dayStr, vi, en, foreign, total: dayEvents.length };
   });
 
+  const topLanguage = [...languageData].sort((a, b) => b.value - a.value)[0];
+
   const handleExportCSV = () => {
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      'Ngay,Tieng Viet,English,Ngon ngu khac,Tong cong\n' +
-      last7Days.map((e) => `${e.date},${e.vi},${e.en},${e.foreign},${e.total}`).join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvRows = [
+      'Ngày,Tiếng Việt,English,Ngôn ngữ khác,Tổng cộng',
+      ...last7Days.map((e) => `${e.date},${e.vi},${e.en},${e.foreign},${e.total}`),
+    ];
+    const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     link.setAttribute('download', `bao_tang_chung_tich_thong_ke_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -201,10 +205,10 @@ export const AnalyticsView: React.FC = () => {
         <div className="bg-slate-800 border border-slate-700/80 rounded-2xl p-5">
           <span className="text-xs font-semibold text-slate-400 uppercase">Ngôn ngữ thịnh hành nhất</span>
           <div className="text-2xl font-bold text-white mt-1">
-            {languageData.sort((a, b) => b.value - a.value)[0]?.name || 'Tiếng Việt'}
+            {topLanguage?.name || 'Tiếng Việt'}
           </div>
           <div className="text-xs text-slate-400 mt-1">
-            {languageData[0]?.value} lượt nghe
+            {topLanguage?.value ?? 0} lượt nghe
           </div>
         </div>
 

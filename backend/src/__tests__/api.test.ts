@@ -54,4 +54,27 @@ describe('API (không cần DB)', () => {
     expect(res.status).toBe(200);
     expect(res.body.translatedText).toBeDefined();
   });
+
+  it('upload ảnh vượt quá 10MB -> 413', async () => {
+    const token = signToken({ sub: 1, email: 'a@b.c', name: 'Admin', role: 'ADMIN' });
+    const oversized = Buffer.alloc(10 * 1024 * 1024 + 1024, 0xff);
+    const res = await request(app)
+      .post('/api/uploads/image')
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', oversized, { filename: 'too-large.png', contentType: 'image/png' });
+    expect(res.status).toBe(413);
+    expect(res.body.error).toContain('vượt quá dung lượng');
+  });
+
+  it('GET /api/health trả về đầy đủ cấu trúc checks (database, uploads, memory)', async () => {
+    const res = await request(app).get('/api/health');
+    expect([200, 503]).toContain(res.status);
+    expect(typeof res.body.uptimeSec).toBe('number');
+    expect(typeof res.body.timestamp).toBe('number');
+    expect(res.body.checks).toBeDefined();
+    expect(['up', 'down']).toContain(res.body.checks.database.status);
+    expect(['up', 'down']).toContain(res.body.checks.uploads.status);
+    expect(typeof res.body.checks.memory.rssMB).toBe('number');
+    expect(typeof res.body.checks.memory.heapUsedMB).toBe('number');
+  });
 });

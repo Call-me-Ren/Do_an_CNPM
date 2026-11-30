@@ -9,14 +9,22 @@ const STORAGE_CUSTOM_ARTIFACTS = 'museum_custom_artifacts_v3';
 let serverArtifacts: Artifact[] | null = null;
 let serverFloors: Floor[] | null = null;
 let syncQueue: Promise<void> = Promise.resolve();
+const uploadedDataUrlCache = new Map<string, string>();
 
 /** Nếu url là data: URL (file admin chọn từ máy) thì upload lên back-end và trả về URL do server cấp. */
 async function ensureUploaded(url: string, kind: 'audio' | 'image'): Promise<string> {
   if (!url.startsWith('data:')) return url;
+  const cached = uploadedDataUrlCache.get(url);
+  if (cached) return cached;
   const blob = await (await fetch(url)).blob();
   const form = new FormData();
   form.append('file', blob, `upload.${blob.type.split('/')[1]?.split(';')[0] || 'bin'}`);
   const res = await http.post<{ url: string }>(`/uploads/${kind}`, form, { timeout: 60000 });
+  if (uploadedDataUrlCache.size >= 50) {
+    const firstKey = uploadedDataUrlCache.keys().next().value;
+    if (firstKey) uploadedDataUrlCache.delete(firstKey);
+  }
+  uploadedDataUrlCache.set(url, res.data.url);
   return res.data.url;
 }
 
@@ -35,8 +43,8 @@ async function syncArtifactsToServer(next: Artifact[]): Promise<void> {
   const nextIds = new Set(next.map((a) => a.id));
   for (const art of next) {
     const old = prevMap.get(art.id);
-    if (old && JSON.stringify(old) === JSON.stringify(art)) continue;
     const body = await prepareArtifact(art);
+    if (old && JSON.stringify(old) === JSON.stringify(body)) continue;
     if (old) await http.put(`/artifacts/${encodeURIComponent(art.id)}`, body);
     else await http.post('/artifacts', body);
   }
@@ -60,8 +68,13 @@ async function syncFloorsToServer(next: Floor[]): Promise<void> {
 }
 
 function enqueueSync(task: () => Promise<void>): void {
-  syncQueue = syncQueue.then(task).catch((e) => {
+  syncQueue = syncQueue.then(task).catch((e: unknown) => {
     console.error('[api] Đồng bộ lên back-end thất bại:', e);
+    if (typeof window !== 'undefined') {
+      const errObj = e as { response?: { data?: { error?: string } }; message?: string };
+      const message = errObj?.response?.data?.error || errObj?.message || 'Đồng bộ dữ liệu lên máy chủ thất bại';
+      window.dispatchEvent(new CustomEvent('museum:sync-error', { detail: message }));
+    }
   });
 }
 
@@ -112,37 +125,27 @@ export const museumApi = {
         const customArtifactsRaw = localStorage.getItem(STORAGE_CUSTOM_ARTIFACTS);
         if (customArtifactsRaw) {
           const customArtifacts: Artifact[] = JSON.parse(customArtifactsRaw);
-          const defaultIds = new Set([
-            'WRM001', 'WRM002', 'WRM003', 'WRM004', 'WRM005',
-            'WRM006', 'WRM007', 'WRM008', 'WRM009', 'WRM010',
-            'WRM011', 'WRM012', 'WRM013', 'WRM014', 'WRM015'
-          ]);
-
-          const userAdded: Artifact[] = [];
-          customArtifacts.forEach((art) => {
-            if (!defaultIds.has(art.id) || art.createdAt || art.code?.startsWith('HV-')) {
-              userAdded.push(art);
-            }
-          });
-
-          // Sort user-added by createdAt descending if present
-          userAdded.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-
-          // Default artifacts ALWAYS retain fresh audio and calibrated subtitles from json,
-          // only preserving custom mapCoordinates / GPS position / trigger radius if edited by Admin
-          data.artifacts = data.artifacts.map((defaultArt) => {
-            const saved = customArtifacts.find((c) => c.id === defaultArt.id);
-            if (!saved) return defaultArt;
-            return {
-              ...defaultArt,
-              mapCoordinates: saved.mapCoordinates || defaultArt.mapCoordinates,
-              geoCoordinates: saved.geoCoordinates || defaultArt.geoCoordinates,
-              triggerRadius: saved.triggerRadius || defaultArt.triggerRadius,
-            };
-          });
-
-          // Newly added artifacts are kept at the top
-          data.artifacts = [...userAdded, ...data.artifacts];
+          if (Array.isArray(customArtifacts)) {
+            const defaultMap = new Map(data.artifacts.map((a) => [a.id, a]));
+            // Preserve all Admin edits, additions, ordering, and deletions from _v3 storage
+            // while filling only missing nested fields for default artifacts if absent.
+            data.artifacts = customArtifacts.map((saved) => {
+              const def = defaultMap.get(saved.id);
+              if (!def) return saved;
+              return {
+                ...def,
+                ...saved,
+                title: saved.title || def.title,
+                description: saved.description || def.description,
+                images: saved.images ?? def.images,
+                audio: saved.audio ?? def.audio,
+                subtitles: saved.subtitles ?? def.subtitles,
+                mapCoordinates: saved.mapCoordinates || def.mapCoordinates,
+                geoCoordinates: saved.geoCoordinates || def.geoCoordinates,
+                triggerRadius: saved.triggerRadius ?? def.triggerRadius,
+              };
+            });
+          }
         }
       } catch {
         // Fall back to json

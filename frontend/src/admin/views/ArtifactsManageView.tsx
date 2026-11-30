@@ -114,7 +114,7 @@ export const ArtifactsManageView: React.FC = () => {
         }
       );
     }
-  }, [selectedQrTarget]);
+  }, [selectedQrTarget, baseUrl]);
 
   const handleDownloadQr = () => {
     if (!qrCanvasRef.current || !selectedQrTarget) return;

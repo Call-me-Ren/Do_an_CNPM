@@ -74,15 +74,16 @@ export const VisitorLayout: React.FC = () => {
         cleanInvalidFavorites(res.artifacts.map((a) => a.id));
       }
     });
-  }, []);
+  }, [cleanInvalidFavorites]);
 
   // Hiện vật gần nhất đã kích hoạt gần đây (tránh kích hoạt lặp khi người dùng vẫn đứng trong vùng)
   const lastTriggeredRef = useRef<string | null>(null);
 
   // Đánh dấu hiện vật đã nghe trong phiên (phục vụ gợi ý "Nghe lại" - USC14 A3)
+  const currentArtifactId = currentArtifact?.id;
   useEffect(() => {
-    if (currentArtifact) markHeard(currentArtifact.id);
-  }, [currentArtifact?.id]);
+    if (currentArtifactId) markHeard(currentArtifactId);
+  }, [currentArtifactId, markHeard]);
 
   // Deep link từ mã QR: ?artifact=<id> (QR hiện vật) hoặc ?entry=gate (QR cổng bảo tàng).
   // Quét QR một lần sẽ đặt điểm xuất phát và bật theo dõi GPS (USC02 bước 6, USC14).
@@ -115,7 +116,7 @@ export const VisitorLayout: React.FC = () => {
       '',
       window.location.pathname + (qs ? '?' + qs : '') + window.location.hash
     );
-  }, [data]);
+  }, [data, setAnchor, startTracking, t]);
 
   // Theo dõi vị trí GPS (USC14). Chỉ chạy khi người dùng đã bật (tự bật sau khi quét QR).
   useEffect(() => {
@@ -203,7 +204,20 @@ export const VisitorLayout: React.FC = () => {
     return () => {
       navigator.geolocation.clearWatch(watchId);
     };
-  }, [data, trackingEnabled]);
+  }, [
+    data,
+    trackingEnabled,
+    setIsTracking,
+    setGpsStatus,
+    setPermissionGranted,
+    setUserLocation,
+    setAccuracy,
+    setNearby,
+    setNearestArtifactId,
+    setAnchor,
+    setSuggestion,
+    playArtifact,
+  ]);
 
   const handleSelectArtifact = (art: Artifact) => {
     if (currentArtifact && currentArtifact.id !== art.id) {

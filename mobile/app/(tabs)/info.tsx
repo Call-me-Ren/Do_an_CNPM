@@ -174,7 +174,7 @@ export default function MuseumInfoScreen() {
           style={styles.urlInput}
           value={apiInput}
           onChangeText={setApiInput}
-          placeholder="http://192.168.1.150:3001/api"
+          placeholder="http://192.168.1.150:4000/api"
           placeholderTextColor={COLORS.textMuted}
           autoCapitalize="none"
           autoCorrect={false}

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { usePlayerStore } from '../../shared/stores/playerStore';
 import { useLangStore } from '../../shared/stores/langStore';
 import { ttsService } from '../../shared/services/tts';
@@ -43,12 +43,11 @@ export const AudioPlayerBar: React.FC<Props> = ({ isDetailSheetOpen = false }) =
     currentArtifact?.description?.[currentLang] || currentArtifact?.description?.['vi'] || '';
 
   // Extract multi-sentence subtitles or generate fallback
-  const rawSubtitles =
-    currentArtifact?.subtitles?.[currentLang] || currentArtifact?.subtitles?.['vi'] || [];
-  const activeSubtitles =
-    rawSubtitles.length > 0
-      ? rawSubtitles
-      : description
+  const activeSubtitles = useMemo(() => {
+    const rawSubtitles =
+      currentArtifact?.subtitles?.[currentLang] || currentArtifact?.subtitles?.['vi'] || [];
+    if (rawSubtitles.length > 0) return rawSubtitles;
+    return description
       ? [
           {
             start: 0,
@@ -57,6 +56,10 @@ export const AudioPlayerBar: React.FC<Props> = ({ isDetailSheetOpen = false }) =
           }
         ]
       : [];
+  }, [currentArtifact, currentLang, description]);
+
+  const playbackRateRef = React.useRef(playbackRate);
+  playbackRateRef.current = playbackRate;
 
   const totalDuration =
     activeSubtitles.length > 0 && activeSubtitles[activeSubtitles.length - 1].end > 0
@@ -112,7 +115,7 @@ export const AudioPlayerBar: React.FC<Props> = ({ isDetailSheetOpen = false }) =
           activeSubtitles,
           startCueIndex,
           currentLang,
-          playbackRate,
+          playbackRateRef.current,
           undefined,
           audioUrl
         );
@@ -122,7 +125,7 @@ export const AudioPlayerBar: React.FC<Props> = ({ isDetailSheetOpen = false }) =
     } else {
       ttsService.pause();
     }
-  }, [isPlaying, currentArtifact?.id, currentLang, startCueIndex]);
+  }, [isPlaying, currentArtifact, currentLang, startCueIndex, activeSubtitles, totalDuration, setCurrentTime, setDuration, pause]);
 
   // Clean up on component unmount
   useEffect(() => {

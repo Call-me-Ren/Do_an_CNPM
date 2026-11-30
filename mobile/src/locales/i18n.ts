@@ -78,7 +78,9 @@ const resources = {
       nextPage: "Sau",
       showingItems: "Hiển thị",
       ofItems: "trên tổng số",
-      items: "hiện vật"
+      items: "hiện vật",
+      listening: "Đang phát",
+      description: "Giới thiệu hiện vật"
     }
   },
   en: {
@@ -157,7 +159,9 @@ const resources = {
       nextPage: "Next",
       showingItems: "Showing",
       ofItems: "of",
-      items: "exhibits"
+      items: "exhibits",
+      listening: "Now playing",
+      description: "Exhibit overview"
     }
   },
   zh: {
@@ -236,7 +240,9 @@ const resources = {
       nextPage: "下一页",
       showingItems: "显示",
       ofItems: "共",
-      items: "件展品"
+      items: "件展品",
+      listening: "正在播放",
+      description: "展品介绍"
     }
   },
   ko: {
@@ -315,7 +321,9 @@ const resources = {
       nextPage: "다음",
       showingItems: "표시 중",
       ofItems: "/",
-      items: "개 유물"
+      items: "개 유물",
+      listening: "재생 중",
+      description: "유물 소개"
     }
   },
   ja: {
@@ -394,7 +402,9 @@ const resources = {
       nextPage: "次へ",
       showingItems: "表示中",
       ofItems: "/",
-      items: "点"
+      items: "点",
+      listening: "再生中",
+      description: "展示品紹介"
     }
   }
 };

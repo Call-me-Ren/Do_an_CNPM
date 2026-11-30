@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
+import { MulterError } from 'multer';
 import { ZodError, type ZodType, type ZodTypeDef } from 'zod';
 import { env } from '../config/env.js';
 
@@ -50,6 +51,12 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     res.status(err.status).json({ error: err.message });
   } else if (err instanceof ZodError) {
     res.status(400).json({ error: 'Dữ liệu không hợp lệ', details: err.issues });
+  } else if (err instanceof MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      res.status(413).json({ error: 'Tệp tải lên vượt quá dung lượng cho phép' });
+      return;
+    }
+    res.status(400).json({ error: 'Lỗi tải tệp lên', details: err.message });
   } else {
     console.error('[error]', err);
     res.status(500).json({ error: 'Lỗi máy chủ nội bộ' });

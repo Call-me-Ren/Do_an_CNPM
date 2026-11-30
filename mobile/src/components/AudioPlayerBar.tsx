@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
@@ -16,6 +16,7 @@ export const AudioPlayerBar: React.FC = () => {
   const router = useRouter();
   const segments = useSegments();
   const insets = useSafeAreaInsets();
+  const [trackWidth, setTrackWidth] = useState(320);
   const inTabs = segments[0] === '(tabs)';
   const bottomOffset = (inTabs ? 58 + Math.max(insets.bottom, 8) : Math.max(insets.bottom, 8)) + 8;
   const { currentLang } = useLangStore();
@@ -76,6 +77,9 @@ export const AudioPlayerBar: React.FC = () => {
     if (!currentArtifact || !source) return;
     try {
       if (isPlaying) {
+        if (status.duration > 0 && status.currentTime >= status.duration - 0.25) {
+          player.seekTo(0);
+        }
         player.play();
       } else {
         player.pause();
@@ -83,7 +87,7 @@ export const AudioPlayerBar: React.FC = () => {
     } catch {
       // Bỏ qua nếu player chưa sẵn sàng
     }
-  }, [currentArtifact, source, isPlaying, player]);
+  }, [currentArtifact, source, isPlaying, player, status.currentTime, status.duration]);
 
   // Đồng bộ tốc độ phát
   useEffect(() => {
@@ -138,10 +142,14 @@ export const AudioPlayerBar: React.FC = () => {
       <View style={styles.bar}>
         <Pressable
           style={styles.progressTrack}
+          onLayout={(e) => {
+            const w = e.nativeEvent.layout.width;
+            if (w > 0) setTrackWidth(w);
+          }}
           onPress={(e) => {
-            if (totalDuration <= 0) return;
+            if (totalDuration <= 0 || trackWidth <= 0) return;
             const x = e.nativeEvent.locationX;
-            const ratio = Math.max(0, Math.min(1, x / 320));
+            const ratio = Math.max(0, Math.min(1, x / trackWidth));
             seekToTime(ratio * totalDuration);
           }}
         >

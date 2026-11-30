@@ -23,7 +23,7 @@ export async function recordLoginFailure(id: number, maxAttempts: number, lockMs
     .input('id', sql.Int, id)
     .input('max', sql.Int, maxAttempts)
     .input('until', sql.DateTime2, new Date(Date.now() + lockMs))
-    .query(`UPDATE dbo.AdminUser SET FailedAttempts = FailedAttempts + 1,
+    .query(`UPDATE dbo.AdminUser SET
       LockedUntil = CASE WHEN FailedAttempts + 1 >= @max THEN @until ELSE LockedUntil END,
       FailedAttempts = CASE WHEN FailedAttempts + 1 >= @max THEN 0 ELSE FailedAttempts + 1 END
       WHERE Id = @id`);

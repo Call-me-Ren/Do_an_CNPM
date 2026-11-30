@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Calendar, Plus, Users, Headphones, Clock, Pencil, Trash2, AlertTriangle, X } from 'lucide-react';
+import { analyticsService, ListenEvent, ActiveSession } from '../../shared/services/analytics';
 
 interface TourSession {
   id: string;
@@ -23,36 +24,63 @@ const getTodayDateStr = (offsetDays: number = 0) => {
   return `${year}-${month}-${day}`;
 };
 
-export const computeSessionStatus = (
+const parseSessionRange = (dateStr: string, timeSlot: string): { startMs: number; endMs: number } | null => {
+  try {
+    const parts = timeSlot.split('-').map((s) => s.trim());
+    if (parts.length < 2) return null;
+    const [startH, startM] = parts[0].split(':').map((s) => parseInt(s, 10));
+    const [endH, endM] = parts[1].split(':').map((s) => parseInt(s, 10));
+    const [y, m, d] = dateStr.split('-').map((s) => parseInt(s, 10));
+    if (!y || !m || !d) return null;
+    const startMs = new Date(y, m - 1, d, startH || 0, startM || 0, 0, 0).getTime();
+    const endMs = new Date(y, m - 1, d, endH || 0, endM || 0, 59, 999).getTime();
+    return { startMs, endMs };
+  } catch {
+    return null;
+  }
+};
+
+const computeSessionStatus = (
   dateStr: string,
   timeSlot: string,
   override?: 'active' | 'scheduled' | 'closed'
 ): 'active' | 'scheduled' | 'closed' => {
   if (override) return override;
 
-  try {
-    const now = new Date();
-    const parts = timeSlot.split('-').map((s) => s.trim());
-    if (parts.length < 2) return 'scheduled';
+  const range = parseSessionRange(dateStr, timeSlot);
+  if (!range) return 'scheduled';
 
-    const [startH, startM] = parts[0].split(':').map((s) => parseInt(s, 10));
-    const [endH, endM] = parts[1].split(':').map((s) => parseInt(s, 10));
+  const nowTime = Date.now();
+  if (nowTime < range.startMs) return 'scheduled';
+  if (nowTime > range.endMs) return 'closed';
+  return 'active';
+};
 
-    const [y, m, d] = dateStr.split('-').map((s) => parseInt(s, 10));
-    const startDate = new Date(y, m - 1, d, startH || 0, startM || 0, 0);
-    const endDate = new Date(y, m - 1, d, endH || 0, endM || 0, 0);
+const computeSessionMetrics = (
+  dateStr: string,
+  timeSlot: string,
+  events: ListenEvent[],
+  activeSessions: ActiveSession[]
+): { visitorsCount: number; listenCount: number } => {
+  const range = parseSessionRange(dateStr, timeSlot);
+  if (!range) return { visitorsCount: 0, listenCount: 0 };
 
-    const nowTime = now.getTime();
-    if (nowTime < startDate.getTime()) {
-      return 'scheduled';
-    } else if (nowTime > endDate.getTime()) {
-      return 'closed';
-    } else {
-      return 'active';
+  const matchedEvents = events.filter(
+    (e) => e.timestamp >= range.startMs && e.timestamp <= range.endMs
+  );
+  const uniqueVisitors = new Set<string>(matchedEvents.map((e) => e.sessionId));
+
+  activeSessions.forEach((s) => {
+    const t = s.lastActive || s.startedAt;
+    if (t >= range.startMs && t <= range.endMs) {
+      uniqueVisitors.add(s.sessionId);
     }
-  } catch {
-    return 'scheduled';
-  }
+  });
+
+  return {
+    visitorsCount: uniqueVisitors.size,
+    listenCount: matchedEvents.length,
+  };
 };
 
 const initialSessions: TourSession[] = [
@@ -61,8 +89,8 @@ const initialSessions: TourSession[] = [
     name: 'Ca Sáng Thường Nhật',
     date: getTodayDateStr(0),
     timeSlot: '07:30 - 11:30',
-    visitorsCount: 326,
-    listenCount: 864,
+    visitorsCount: 0,
+    listenCount: 0,
     notes: 'Đón 2 đoàn học sinh'
   },
   {
@@ -70,8 +98,8 @@ const initialSessions: TourSession[] = [
     name: 'Ca Chiều Thường Nhật',
     date: getTodayDateStr(0),
     timeSlot: '13:00 - 17:30',
-    visitorsCount: 142,
-    listenCount: 420,
+    visitorsCount: 0,
+    listenCount: 0,
     notes: 'Khách quốc tế chiếm 45%'
   },
   {
@@ -79,8 +107,8 @@ const initialSessions: TourSession[] = [
     name: 'Ca Mở Rộng Buổi Tối & Trưng Bày Đêm',
     date: getTodayDateStr(0),
     timeSlot: '18:00 - 22:30',
-    visitorsCount: 85,
-    listenCount: 210,
+    visitorsCount: 0,
+    listenCount: 0,
     notes: 'Phục vụ khách tham quan chuyên đề đêm'
   },
   {
@@ -119,9 +147,26 @@ const saveSessionsToStorage = (list: TourSession[]) => {
 
 export const SessionManageView: React.FC = () => {
   const [sessions, setSessions] = useState<TourSession[]>(loadSavedSessions);
+  const [events, setEvents] = useState<ListenEvent[]>(() => analyticsService.getListenEvents());
+  const [activeSessions, setActiveSessions] = useState<ActiveSession[]>(() =>
+    analyticsService.getActiveSessions()
+  );
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSession, setEditingSession] = useState<TourSession | null>(null);
   const [deletingSession, setDeletingSession] = useState<TourSession | null>(null);
+
+  useEffect(() => {
+    const refresh = () => {
+      setEvents(analyticsService.getListenEvents());
+      setActiveSessions(analyticsService.getActiveSessions());
+    };
+    const timer = setInterval(refresh, 3000);
+    window.addEventListener('storage', refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
 
   // Form states
   const [sessionName, setSessionName] = useState('');
@@ -273,6 +318,7 @@ export const SessionManageView: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {sessions.map((s) => {
             const currentStatus = computeSessionStatus(s.date, s.timeSlot, s.statusOverride);
+            const metrics = computeSessionMetrics(s.date, s.timeSlot, events, activeSessions);
             return (
               <div
                 key={s.id}
@@ -336,11 +382,11 @@ export const SessionManageView: React.FC = () => {
                 <div className="border-t border-slate-700/60 pt-3 flex items-center justify-between text-xs">
                   <div className="flex items-center gap-1.5 text-slate-300">
                     <Users className="w-4 h-4 text-slate-400" />
-                    <span>{s.visitorsCount} khách</span>
+                    <span>{metrics.visitorsCount} khách</span>
                   </div>
                   <div className="flex items-center gap-1.5 text-white font-semibold">
                     <Headphones className="w-4 h-4" />
-                    <span>{s.listenCount} lượt nghe</span>
+                    <span>{metrics.listenCount} lượt nghe</span>
                   </div>
                 </div>
               </div>

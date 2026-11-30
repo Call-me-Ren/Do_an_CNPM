@@ -19,12 +19,22 @@ import {
 export const AdminLayout: React.FC = () => {
   const { username, logout, isAuthenticated } = useAdminAuthStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
 
   useEffect(() => {
     analyticsService.removeCurrentSession();
   }, [location.pathname]);
+
+  useEffect(() => {
+    const onSyncError = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      setSyncError(detail || 'Không thể đồng bộ dữ liệu lên máy chủ');
+    };
+    window.addEventListener('museum:sync-error', onSyncError);
+    return () => window.removeEventListener('museum:sync-error', onSyncError);
+  }, []);
 
   if (!isAuthenticated()) {
     return <Navigate to="/admin/login" replace />;
@@ -181,6 +191,19 @@ export const AdminLayout: React.FC = () => {
         </header>
 
         <main className="p-4 sm:p-6 lg:p-8 flex-1 pb-16 md:pb-8 max-w-[1440px] w-full mx-auto">
+          {syncError && (
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3 text-xs text-red-200">
+              <span>{syncError}</span>
+              <button
+                type="button"
+                onClick={() => setSyncError(null)}
+                className="p-1 text-red-300 hover:text-white"
+                aria-label="Đóng thông báo lỗi"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

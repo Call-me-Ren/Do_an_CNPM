@@ -31,11 +31,12 @@ export const ArtifactDetailSheet: React.FC<Props> = ({ artifact, onClose }) => {
   const { isFavorite, toggleFavorite } = useFavStore();
 
   // Subtitle is automatically enabled when opening artifact details
+  const artifactId = artifact?.id;
   useEffect(() => {
-    if (artifact) {
+    if (artifactId) {
       setShowSubtitle(true);
     }
-  }, [artifact?.id]);
+  }, [artifactId, setShowSubtitle]);
 
   if (!artifact) return null;
 

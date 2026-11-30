@@ -154,10 +154,10 @@ export const AdminLoginView: React.FC = () => {
           <button
             type="submit"
             disabled={lockRemainingSec > 0}
-            className={`w-full font-semibold py-3 rounded-xl transition shadow-lg text-white mt-2 flex items-center justify-center gap-2 ${
+            className={`w-full font-semibold py-3 rounded-xl transition shadow-lg mt-2 flex items-center justify-center gap-2 ${
               lockRemainingSec > 0
                 ? 'bg-slate-700 text-slate-400 cursor-not-allowed shadow-none'
-                : 'bg-[#a16207] hover:bg-[#854d0e] text-stone-950 shadow-white/10 cursor-pointer'
+                : 'bg-[#ca8a04] hover:bg-[#eab308] text-stone-950 shadow-white/10 cursor-pointer'
             }`}
           >
             {lockRemainingSec > 0 ? (

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { X, Camera, AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -13,54 +13,11 @@ export const QRScannerModal: React.FC<Props> = ({ isOpen, onClose, onScanSuccess
   const { t } = useTranslation();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const onScanSuccessRef = useRef(onScanSuccess);
+  onScanSuccessRef.current = onScanSuccess;
   const scannerRegionId = 'qr-reader-region';
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    let isSubscribed = true;
-
-    const startScanner = async () => {
-      try {
-        const scanner = new Html5Qrcode(scannerRegionId);
-        scannerRef.current = scanner;
-
-        await scanner.start(
-          { facingMode: 'environment' },
-          {
-            fps: 10,
-            qrbox: { width: 250, height: 250 },
-          },
-          (decodedText) => {
-            if (isSubscribed) {
-              onScanSuccess(decodedText);
-              stopScanner();
-            }
-          },
-          () => {
-            // scan error ignored
-          }
-        );
-      } catch (err) {
-        if (isSubscribed) {
-          console.error(err);
-          setErrorMessage(t('cameraPermissionNeeded'));
-        }
-      }
-    };
-
-    const timer = setTimeout(() => {
-      startScanner();
-    }, 300);
-
-    return () => {
-      isSubscribed = false;
-      clearTimeout(timer);
-      stopScanner();
-    };
-  }, [isOpen]);
-
-  const stopScanner = async () => {
+  const stopScanner = useCallback(async () => {
     try {
       if (scannerRef.current) {
         if (scannerRef.current.isScanning) {
@@ -91,7 +48,52 @@ export const QRScannerModal: React.FC<Props> = ({ isOpen, onClose, onScanSuccess
         console.warn('Error clearing camera tracks:', err);
       }
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let isSubscribed = true;
+
+    const startScanner = async () => {
+      try {
+        const scanner = new Html5Qrcode(scannerRegionId);
+        scannerRef.current = scanner;
+
+        await scanner.start(
+          { facingMode: 'environment' },
+          {
+            fps: 10,
+            qrbox: { width: 250, height: 250 },
+          },
+          (decodedText) => {
+            if (isSubscribed) {
+              onScanSuccessRef.current(decodedText);
+              stopScanner();
+            }
+          },
+          () => {
+            // scan error ignored
+          }
+        );
+      } catch (err) {
+        if (isSubscribed) {
+          console.error(err);
+          setErrorMessage(t('cameraPermissionNeeded'));
+        }
+      }
+    };
+
+    const timer = setTimeout(() => {
+      startScanner();
+    }, 300);
+
+    return () => {
+      isSubscribed = false;
+      clearTimeout(timer);
+      stopScanner();
+    };
+  }, [isOpen, stopScanner, t]);
 
   const handleManualClose = () => {
     stopScanner();

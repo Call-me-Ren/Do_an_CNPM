@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { getFloorName } from '../../shared/utils/floorHelper';
 import {
   Users,
@@ -9,7 +9,12 @@ import {
   Radio,
   Smartphone,
   Monitor,
-  Tablet
+  Tablet,
+  Server,
+  Database,
+  HardDrive,
+  RefreshCw,
+  Cpu
 } from 'lucide-react';
 import {
   BarChart,
@@ -22,6 +27,7 @@ import {
 } from 'recharts';
 import { analyticsService, ActiveSession, ListenEvent } from '../../shared/services/analytics';
 import { museumApi } from '../../shared/services/api';
+import { checkSystemHealth, formatUptime, SystemHealthReport } from '../../shared/services/health';
 import { Artifact, Floor } from '../../shared/types';
 
 export const AdminDashboardView: React.FC = () => {
@@ -29,6 +35,18 @@ export const AdminDashboardView: React.FC = () => {
   const [listenEvents, setListenEvents] = useState<ListenEvent[]>([]);
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [floors, setFloors] = useState<Floor[]>([]);
+  const [health, setHealth] = useState<SystemHealthReport | null>(null);
+  const [checkingHealth, setCheckingHealth] = useState(false);
+
+  const runHealthCheck = useCallback(async (arts: Artifact[]) => {
+    setCheckingHealth(true);
+    try {
+      const report = await checkSystemHealth(arts);
+      setHealth(report);
+    } finally {
+      setCheckingHealth(false);
+    }
+  }, []);
 
   // Load Real Data & Set up Live Presence Polling
   const refreshData = async () => {
@@ -53,6 +71,14 @@ export const AdminDashboardView: React.FC = () => {
 
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    runHealthCheck(artifacts);
+    const timer = setInterval(() => {
+      runHealthCheck(artifacts);
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [artifacts, runHealthCheck]);
 
   // Compute Real Stats from Actual Events
   const now = new Date();
@@ -105,10 +131,35 @@ export const AdminDashboardView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>Hệ thống Hoạt động</span>
-          </span>
+          {(() => {
+            const st = health?.overallStatus;
+            const badgeCls =
+              st === 'healthy'
+                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+                : st === 'down'
+                ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                : 'bg-amber-500/10 text-amber-400 border-amber-500/25';
+            const dotCls =
+              st === 'healthy'
+                ? 'bg-emerald-400 animate-pulse'
+                : st === 'down'
+                ? 'bg-rose-400 animate-pulse'
+                : 'bg-amber-400';
+            const text = health
+              ? health.apiLatencyMs !== null
+                ? `${health.label} • ${health.apiLatencyMs}ms`
+                : health.label
+              : 'Đang kiểm tra...';
+            return (
+              <span
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border ${badgeCls}`}
+                title={health?.reason || 'Trạng thái đo thực tế từ hệ thống'}
+              >
+                <span className={`w-2 h-2 rounded-full ${dotCls}`}></span>
+                <span>{text}</span>
+              </span>
+            );
+          })()}
         </div>
       </div>
 
@@ -176,6 +227,142 @@ export const AdminDashboardView: React.FC = () => {
           </div>
           <div className="p-3 bg-purple-500/15 text-purple-400 rounded-2xl">
             <Layers className="w-6 h-6" />
+          </div>
+        </div>
+      </div>
+
+      {/* 2.5. Real-time System Health Monitor */}
+      <div className="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-5 flex flex-col gap-4 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-700/80">
+          <div>
+            <h3 className="text-base font-bold text-white flex items-center gap-2">
+              <Server className="w-4 h-4 text-emerald-400" />
+              <span>System Health Monitor (Đo Lường Thực Tế)</span>
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {health?.reason ||
+                (health
+                  ? `Kiểm tra gần nhất lúc ${new Date(health.checkedAt).toLocaleTimeString('vi-VN')} (chu kỳ tự động 15s)`
+                  : 'Đang thu thập thông số từ máy chủ và dữ liệu bảo tàng...')}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => runHealthCheck(artifacts)}
+            disabled={checkingHealth}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer disabled:opacity-50 self-start sm:self-auto"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${checkingHealth ? 'animate-spin' : ''}`} />
+            <span>{checkingHealth ? 'Đang đo...' : 'Kiểm tra lại'}</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          {/* Probe 1: API & SQL Server */}
+          <div className="bg-slate-900/90 border border-slate-700/60 rounded-xl p-3.5 flex flex-col gap-1.5">
+            <div className="flex items-center justify-between text-slate-400">
+              <span className="font-semibold uppercase flex items-center gap-1.5">
+                <Database className="w-3.5 h-3.5 text-blue-400" />
+                API & SQL Server
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  health?.backend?.checks.database.status === 'up'
+                    ? 'bg-emerald-500/15 text-emerald-400'
+                    : health?.overallStatus === 'demo'
+                    ? 'bg-amber-500/15 text-amber-300'
+                    : 'bg-rose-500/15 text-rose-400'
+                }`}
+              >
+                {health?.backend?.checks.database.status === 'up'
+                  ? 'CONNECTED'
+                  : health?.overallStatus === 'demo'
+                  ? 'DEMO'
+                  : 'DOWN'}
+              </span>
+            </div>
+            <div className="text-sm font-bold text-white font-mono">
+              {health?.backend
+                ? `API ${health.apiLatencyMs ?? '-'}ms • DB ${health.backend.checks.database.latencyMs ?? '-'}ms`
+                : 'Chưa nối Backend'}
+            </div>
+            <div className="text-[11px] text-slate-400">
+              {health?.backend ? 'Truy vấn SELECT 1 thực tế' : 'Chạy cục bộ không cần DB'}
+            </div>
+          </div>
+
+          {/* Probe 2: Upload Storage / LocalStorage */}
+          <div className="bg-slate-900/90 border border-slate-700/60 rounded-xl p-3.5 flex flex-col gap-1.5">
+            <div className="flex items-center justify-between text-slate-400">
+              <span className="font-semibold uppercase flex items-center gap-1.5">
+                <HardDrive className="w-3.5 h-3.5 text-amber-400" />
+                Lưu Trữ Media
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  health?.backend
+                    ? health.backend.checks.uploads.status === 'up'
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : 'bg-rose-500/15 text-rose-400'
+                    : 'bg-amber-500/15 text-amber-300'
+                }`}
+              >
+                {health?.backend
+                  ? health.backend.checks.uploads.status === 'up'
+                    ? 'WRITABLE'
+                    : 'ERROR'
+                  : 'LOCAL'}
+              </span>
+            </div>
+            <div className="text-sm font-bold text-white font-mono">
+              {health?.backend
+                ? `${health.backend.checks.uploads.fileCount} tệp (${health.backend.checks.uploads.totalSizeMB} MB)`
+                : `${health?.localStorageKB ?? 0} KB (LocalStorage)`}
+            </div>
+            <div className="text-[11px] text-slate-400">
+              {health?.backend ? 'Thư mục /uploads trên máy chủ' : 'Dữ liệu lưu trên trình duyệt'}
+            </div>
+          </div>
+
+          {/* Probe 3: Process Uptime & RAM */}
+          <div className="bg-slate-900/90 border border-slate-700/60 rounded-xl p-3.5 flex flex-col gap-1.5">
+            <div className="flex items-center justify-between text-slate-400">
+              <span className="font-semibold uppercase flex items-center gap-1.5">
+                <Cpu className="w-3.5 h-3.5 text-purple-400" />
+                Tiến Trình Server
+              </span>
+              <span className="text-[10px] font-mono text-slate-300">
+                {health?.backend ? `UP ${formatUptime(health.backend.uptimeSec)}` : 'SPA'}
+              </span>
+            </div>
+            <div className="text-sm font-bold text-white font-mono">
+              {health?.backend
+                ? `Heap ${health.backend.checks.memory.heapUsedMB} / RSS ${health.backend.checks.memory.rssMB} MB`
+                : 'Client-only Mode'}
+            </div>
+            <div className="text-[11px] text-slate-400">
+              {health?.backend ? 'Bộ nhớ Node.js Process thực tế' : 'Không dùng tiến trình Node.js'}
+            </div>
+          </div>
+
+          {/* Probe 4: 5-Language Content Coverage */}
+          <div className="bg-slate-900/90 border border-slate-700/60 rounded-xl p-3.5 flex flex-col gap-1.5">
+            <div className="flex items-center justify-between text-slate-400">
+              <span className="font-semibold uppercase flex items-center gap-1.5">
+                <FileAudio className="w-3.5 h-3.5 text-emerald-400" />
+                Độ Phủ 5 Ngôn Ngữ
+              </span>
+              <span className="text-[10px] font-mono text-emerald-400 font-bold">
+                {health?.mediaCoverage.artifactCount ?? artifacts.length} hiện vật
+              </span>
+            </div>
+            <div className="text-sm font-bold text-white font-mono">
+              Audio {health?.mediaCoverage.audioPercent ?? 0}% • Sub {health?.mediaCoverage.subtitlePercent ?? 0}%
+            </div>
+            <div className="text-[11px] text-slate-400">
+              {health?.mediaCoverage.audioSlots ?? 0}/{health?.mediaCoverage.totalSlots ?? 0} audio •{' '}
+              {health?.mediaCoverage.subtitleSlots ?? 0}/{health?.mediaCoverage.totalSlots ?? 0} phụ đề
+            </div>
           </div>
         </div>
       </div>

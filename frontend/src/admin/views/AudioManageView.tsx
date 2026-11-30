@@ -322,7 +322,7 @@ export const AudioManageView: React.FC = () => {
         const descText = res.descriptions[l];
         if (descText) {
           const sentences = descText
-            .split(/(?<=[.?!])\s+|\n+/)
+            .split(/(?<=[.!?。！？])\s+|\n+|(?<=[。！？])/)
             .map((s) => s.trim())
             .filter(Boolean);
           let curTime = 0;
@@ -583,7 +583,7 @@ export const AudioManageView: React.FC = () => {
                     <input
                       type="number"
                       min="0"
-                      step="0.5"
+                      step="any"
                       value={newCueStart}
                       onChange={(e) => setNewCueStart(parseFloat(e.target.value) || 0)}
                       className="w-16 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#ca8a04]"
@@ -594,7 +594,7 @@ export const AudioManageView: React.FC = () => {
                     <input
                       type="number"
                       min="0"
-                      step="0.5"
+                      step="any"
                       value={newCueEnd}
                       onChange={(e) => setNewCueEnd(parseFloat(e.target.value) || 0)}
                       className="w-16 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-[#ca8a04]"

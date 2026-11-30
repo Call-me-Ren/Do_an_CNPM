@@ -81,6 +81,11 @@ export const FloorMapEditorView: React.FC = () => {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      window.alert('Ảnh bản đồ tầng không được vượt quá 10MB.');
+      e.target.value = '';
+      return;
+    }
 
     setIsUploading(true);
     const reader = new FileReader();
@@ -88,6 +93,9 @@ export const FloorMapEditorView: React.FC = () => {
       if (typeof reader.result === 'string') {
         handleBackgroundChange(reader.result);
       }
+      setIsUploading(false);
+    };
+    reader.onerror = () => {
       setIsUploading(false);
     };
     reader.readAsDataURL(file);
