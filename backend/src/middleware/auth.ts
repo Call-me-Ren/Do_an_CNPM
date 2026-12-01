@@ -9,6 +9,7 @@ export interface AuthPayload {
   email: string;
   name: string;
   role: string;
+  scope?: 'admin' | 'change_password';
 }
 
 export class HttpError extends Error {
@@ -18,20 +19,46 @@ export class HttpError extends Error {
 }
 
 export function signToken(p: AuthPayload): string {
-  return jwt.sign(p, env.jwtSecret, { expiresIn: env.jwtExpiresIn } as jwt.SignOptions);
+  return jwt.sign({ ...p, scope: 'admin' }, env.jwtSecret, { expiresIn: env.jwtExpiresIn } as jwt.SignOptions);
+}
+
+export function signTempPasswordToken(p: AuthPayload): string {
+  return jwt.sign({ ...p, scope: 'change_password' }, env.jwtSecret, { expiresIn: '15m' } as jwt.SignOptions);
+}
+
+function verifyBearer(req: Request): AuthPayload {
+  const header = req.headers.authorization ?? '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  if (!token) throw new HttpError(401, 'Thiếu token xác thực');
+  try {
+    return jwt.verify(token, env.jwtSecret) as unknown as AuthPayload;
+  } catch {
+    throw new HttpError(401, 'Token không hợp lệ hoặc đã hết hạn');
+  }
 }
 
 export function requireAdmin(req: Request, _res: Response, next: NextFunction): void {
-  const header = req.headers.authorization ?? '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-  if (!token) return next(new HttpError(401, 'Thiếu token xác thực'));
   try {
-    const payload = jwt.verify(token, env.jwtSecret) as unknown as AuthPayload;
+    const payload = verifyBearer(req);
+    if (payload.role !== 'ADMIN') return next(new HttpError(403, 'Không đủ quyền'));
+    if (payload.scope === 'change_password') {
+      return next(new HttpError(403, 'Mật khẩu đã hết hạn, vui lòng đổi mật khẩu trước khi truy cập'));
+    }
+    (req as Request & { user?: AuthPayload }).user = payload;
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+export function requirePasswordChangeAuth(req: Request, _res: Response, next: NextFunction): void {
+  try {
+    const payload = verifyBearer(req);
     if (payload.role !== 'ADMIN') return next(new HttpError(403, 'Không đủ quyền'));
     (req as Request & { user?: AuthPayload }).user = payload;
     next();
-  } catch {
-    next(new HttpError(401, 'Token không hợp lệ hoặc đã hết hạn'));
+  } catch (err) {
+    next(err);
   }
 }
 

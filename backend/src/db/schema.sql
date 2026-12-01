@@ -89,8 +89,12 @@ CREATE TABLE dbo.AdminUser (
   DisplayName NVARCHAR(200) NOT NULL,
   Role NVARCHAR(30) NOT NULL DEFAULT 'ADMIN',
   FailedAttempts INT NOT NULL DEFAULT 0,
-  LockedUntil DATETIME2 NULL
+  LockedUntil DATETIME2 NULL,
+  PasswordChangedAt DATETIME2 NULL
 );
+GO
+IF COL_LENGTH('dbo.AdminUser', 'PasswordChangedAt') IS NULL
+  ALTER TABLE dbo.AdminUser ADD PasswordChangedAt DATETIME2 NULL;
 GO
 IF OBJECT_ID('dbo.VisitorSession') IS NULL
 CREATE TABLE dbo.VisitorSession (

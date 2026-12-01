@@ -10,6 +10,7 @@ export const env = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '8h',
   adminEmail: process.env.ADMIN_EMAIL ?? 'admin@museum.vn',
   adminPassword: process.env.ADMIN_PASSWORD ?? 'admin123',
+  passwordMaxAgeDays: num(process.env.PASSWORD_MAX_AGE_DAYS, 90),
   db: {
     server: process.env.DB_SERVER ?? 'localhost',
     instance: process.env.DB_INSTANCE || undefined,

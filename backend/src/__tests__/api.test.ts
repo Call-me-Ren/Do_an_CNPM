@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../app.js';
-import { signToken } from '../middleware/auth.js';
+import { signTempPasswordToken, signToken } from '../middleware/auth.js';
+import { isPasswordExpired } from '../routes/auth.js';
 
 const app = createApp();
 
@@ -76,5 +77,20 @@ describe('API (không cần DB)', () => {
     expect(['up', 'down']).toContain(res.body.checks.uploads.status);
     expect(typeof res.body.checks.memory.rssMB).toBe('number');
     expect(typeof res.body.checks.memory.heapUsedMB).toBe('number');
+  });
+
+  it('tempToken hết hạn mật khẩu bị chặn 403 trên route admin', async () => {
+    const tempToken = signTempPasswordToken({ sub: 1, email: 'a@b.c', name: 'Admin', role: 'ADMIN' });
+    const res = await request(app).get('/api/sessions/active').set('Authorization', `Bearer ${tempToken}`);
+    expect(res.status).toBe(403);
+    expect(res.body.error).toContain('đổi mật khẩu');
+  });
+
+  it('isPasswordExpired kiểm tra đúng hạn 90 ngày', () => {
+    expect(isPasswordExpired(null, 90)).toBe(true);
+    expect(isPasswordExpired(new Date(), 90)).toBe(false);
+    const oldDate = new Date(Date.now() - 91 * 86_400_000);
+    expect(isPasswordExpired(oldDate, 90)).toBe(true);
+    expect(isPasswordExpired(oldDate, 0)).toBe(false);
   });
 });

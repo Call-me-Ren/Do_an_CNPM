@@ -8,6 +8,7 @@ export interface AdminRow {
   Role: string;
   FailedAttempts: number;
   LockedUntil: Date | null;
+  PasswordChangedAt: Date | null;
 }
 
 export async function findAdminByEmail(email: string): Promise<AdminRow | undefined> {
@@ -34,6 +35,15 @@ export async function resetLoginFailures(id: number): Promise<void> {
   await pool.request().input('id', sql.Int, id).query('UPDATE dbo.AdminUser SET FailedAttempts = 0, LockedUntil = NULL WHERE Id = @id');
 }
 
+export async function updateAdminPassword(id: number, newHash: string): Promise<void> {
+  const pool = await getPool();
+  await pool
+    .request()
+    .input('id', sql.Int, id)
+    .input('h', sql.NVarChar(200), newHash)
+    .query('UPDATE dbo.AdminUser SET PasswordHash = @h, PasswordChangedAt = SYSDATETIME() WHERE Id = @id');
+}
+
 export async function upsertAdmin(email: string, hash: string, displayName: string): Promise<void> {
   const pool = await getPool();
   await pool
@@ -41,6 +51,8 @@ export async function upsertAdmin(email: string, hash: string, displayName: stri
     .input('e', sql.NVarChar(200), email)
     .input('h', sql.NVarChar(200), hash)
     .input('n', sql.NVarChar(200), displayName)
-    .query(`IF EXISTS (SELECT 1 FROM dbo.AdminUser WHERE Email = @e) UPDATE dbo.AdminUser SET PasswordHash=@h, DisplayName=@n WHERE Email=@e
-      ELSE INSERT INTO dbo.AdminUser (Email, PasswordHash, DisplayName, Role) VALUES (@e, @h, @n, 'ADMIN')`);
+    .query(`IF EXISTS (SELECT 1 FROM dbo.AdminUser WHERE Email = @e)
+        UPDATE dbo.AdminUser SET PasswordHash=@h, DisplayName=@n, PasswordChangedAt=COALESCE(PasswordChangedAt, SYSDATETIME()) WHERE Email=@e
+      ELSE
+        INSERT INTO dbo.AdminUser (Email, PasswordHash, DisplayName, Role, PasswordChangedAt) VALUES (@e, @h, @n, 'ADMIN', SYSDATETIME())`);
 }
